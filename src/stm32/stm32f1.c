@@ -11,6 +11,7 @@
 #include "board/misc.h" // bootloader_request
 #include "internal.h" // enable_pclock
 #include "sched.h" // sched_main
+#include "board/gpio.h" // irq_disable
 
 
 /****************************************************************
@@ -251,7 +252,11 @@ bootloader_request(void)
         usb_stm32duino_bootloader();
 }
 
+#define FAN0_GPIO GPIO('B', 0)
+#define FAN1_GPIO GPIO('A', 6)
 
+struct gpio_out fan0;
+struct gpio_out fan1;
 /****************************************************************
  * Startup
  ****************************************************************/
@@ -281,6 +286,12 @@ armcm_main(void)
     else
         stm32f1_alternative_remap(AFIO_MAPR_SWJ_CFG_Msk,
                                   AFIO_MAPR_SWJ_CFG_JTAGDISABLE);
+
+    fan0 = gpio_out_setup(FAN0_GPIO, 0);
+    fan1 = gpio_out_setup(FAN1_GPIO, 0);
+
+    gpio_out_write(fan0, 0);
+    gpio_out_write(fan1, 0);
 
     sched_main();
 }
