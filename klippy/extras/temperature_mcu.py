@@ -81,17 +81,22 @@ class PrinterTemperatureMCU:
             ('stm32h723', self.config_stm32h723),
             ('stm32h7', self.config_stm32h7),
             ('', self.config_unknown)]
-        for name, func in cfg_funcs:
-            if self.mcu_type.startswith(name):
-                func()
-                break
-        logging.info("mcu_temperature '%s' nominal base=%.6f slope=%.6f",
-                     mcu.get_name(), self.base_temperature, self.slope)
-        # Setup manual base/slope override
-        if self.temp1 is not None:
-            if self.temp2 is not None:
-                self.slope = (self.temp2 - self.temp1) / (self.adc2 - self.adc1)
+        if self.temp1 is not None and self.temp2 is not None:
+            # A full two-point manual calibration needs no chip specific
+            # setup - skip it, as reading factory calibration registers
+            # can fail on chips without valid calibration data
+            self.slope = (self.temp2 - self.temp1) / (self.adc2 - self.adc1)
             self.base_temperature = self.calc_base(self.temp1, self.adc1)
+        else:
+            for name, func in cfg_funcs:
+                if self.mcu_type.startswith(name):
+                    func()
+                    break
+            # Setup manual base override
+            if self.temp1 is not None:
+                self.base_temperature = self.calc_base(self.temp1, self.adc1)
+        logging.info("mcu_temperature '%s' base=%.6f slope=%.6f",
+                     mcu.get_name(), self.base_temperature, self.slope)
         # Setup min/max checks
         arange = [self.calc_adc(t) for t in [self.min_temp, self.max_temp]]
         min_adc, max_adc = sorted(arange)
