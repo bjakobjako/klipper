@@ -4,14 +4,17 @@
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
 from . import pulse_counter
-
+import logging
 FAN_MIN_TIME = 0.100
 
 class Fan:
-    def __init__(self, config, default_shutdown_speed=0.):
+    def __init__(self, config, default_shutdown_speed=0., fan_name='hotend_fan'):
         self.printer = config.get_printer()
         self.last_fan_value = 0.
         self.last_fan_time = 0.
+        self.flag = 0
+        
+        self.fan_name = fan_name
         # Read config
         self.max_power = config.getfloat('max_power', 1., above=0., maxval=1.)
         self.kick_start_time = config.getfloat('kick_start_time', 0.1,
@@ -42,6 +45,9 @@ class Fan:
         # Register callbacks
         self.printer.register_event_handler("gcode:request_restart",
                                             self._handle_request_restart)
+                                            
+        self.gcode = self.printer.lookup_object('gcode')
+        self.warning_issued = False
 
     def get_mcu(self):
         return self.mcu_fan.get_mcu()
@@ -70,10 +76,28 @@ class Fan:
         toolhead.register_lookahead_callback((lambda pt:
                                               self.set_speed(pt, value)))
     def _handle_request_restart(self, print_time):
-        self.set_speed(print_time, 0.)
-
+        self.set_speed(print_time, 0.) 
+    def reCheck(self, eventtime):
+        tachometer_status = self.tachometer.get_status(eventtime)
+        rpm = tachometer_status['rpm']
+        if self.last_fan_value == 1.0 and rpm == 0.0 and (eventtime - self.last_fan_time) > 4.0:
+            if self.fan_name == 'fan':
+                if not self.warning_issued:
+                    self.gcode.respond_raw("!! Fan is not spinning as expected")
+                    self.warning_issued = True
+            else:
+                self.printer.invoke_shutdown(f"Exception in {self.fan_name}")      
     def get_status(self, eventtime):
         tachometer_status = self.tachometer.get_status(eventtime)
+        rpm = tachometer_status['rpm']
+        if self.last_fan_value == 1.0 and rpm == 0.0:
+            if self.flag < 12:
+                self.flag += 1
+            else:
+                self.flag = 0
+                self.reCheck(eventtime)
+        else:
+            self.flag = 0
         return {
             'speed': self.last_fan_value,
             'rpm': tachometer_status['rpm'],
@@ -101,8 +125,8 @@ class FanTachometer:
         return {'rpm': rpm}
 
 class PrinterFan:
-    def __init__(self, config):
-        self.fan = Fan(config)
+    def __init__(self, config, fan_name='hotend_fan'):
+        self.fan = Fan(config, fan_name=fan_name)
         # Register commands
         gcode = config.get_printer().lookup_object('gcode')
         gcode.register_command("M106", self.cmd_M106)
@@ -118,4 +142,4 @@ class PrinterFan:
         self.fan.set_speed_from_command(0.)
 
 def load_config(config):
-    return PrinterFan(config)
+    return PrinterFan(config, fan_name=config.get_name())
