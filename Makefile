@@ -34,6 +34,13 @@ CFLAGS := -iquote $(OUT) -iquote src -iquote $(OUT)board-generic/ \
 		-Wold-style-definition $(call cc-option,$(CC),-Wtype-limits,) \
     -ffunction-sections -fdata-sections -fno-delete-null-pointer-checks
 CFLAGS += -flto=auto -fwhole-program -fno-use-linker-plugin -ggdb3
+# libdev_hx711.a is a prebuilt archive without LTO information; under
+# -fwhole-program modern GCC prunes/localizes the Klipper symbols the
+# blob links against (observed with GCC 14: gpio_out_write et al) and
+# the firmware fails to link. Section GC still trims unused code.
+ifeq ($(CONFIG_SENSER_HX711),y)
+CFLAGS := $(filter-out -fwhole-program,$(CFLAGS))
+endif
 
 OBJS_klipper.elf = $(patsubst %.c, $(OUT)src/%.o,$(src-y))
 OBJS_klipper.elf += $(OUT)compile_time_request.o
@@ -70,7 +77,7 @@ $(OUT)%.ld: %.lds.S $(OUT)autoconf.h
 
 $(OUT)klipper.elf: $(OBJS_klipper.elf)
 	@echo "  Linking $@"
-	$(Q)$(CC) $(OBJS_klipper.elf) $(CFLAGS_klipper.elf) -L./src -ldev_hx711 -o $@
+	$(Q)$(CC) $(OBJS_klipper.elf) -L./src -ldev_hx711 $(CFLAGS_klipper.elf) -o $@
 	$(Q)scripts/check-gcc.sh $@ $(OUT)compile_time_request.o
 
 ################ Compile time requests
