@@ -373,6 +373,12 @@ config STM32F0_TRIM
         Default is 16 (use factory default). Each increment increases
         the clock rate by ~240KHz.
 
+######################################################################
+# Sensor select enable.
+######################################################################
+
+config SENSER_HX711
+    bool "Enable hx711 sensor support."
 
 ######################################################################
 # Communication inteface
