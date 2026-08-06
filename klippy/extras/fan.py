@@ -81,12 +81,15 @@ class Fan:
         tachometer_status = self.tachometer.get_status(eventtime)
         rpm = tachometer_status['rpm']
         if self.last_fan_value == 1.0 and rpm == 0.0 and (eventtime - self.last_fan_time) > 4.0:
+            msg = ("Fan '%s' commanded to full speed but tachometer reads"
+                   " 0 RPM (stalled fan, disconnected tach wire, or tach"
+                   " noise at full PWM duty)" % (self.fan_name,))
             if self.fan_name == 'fan':
                 if not self.warning_issued:
-                    self.gcode.respond_raw("!! Fan is not spinning as expected")
+                    self.gcode.respond_raw("!! " + msg)
                     self.warning_issued = True
             else:
-                self.printer.invoke_shutdown(f"Exception in {self.fan_name}")      
+                self.printer.invoke_shutdown(msg)
     def get_status(self, eventtime):
         tachometer_status = self.tachometer.get_status(eventtime)
         rpm = tachometer_status['rpm']
