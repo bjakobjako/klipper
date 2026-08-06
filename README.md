@@ -30,6 +30,13 @@ this fork exists to fix that transparently.
 | stm32f1: fans low at boot | mcu | Toolhead fans off between MCU reset and host connect |
 | sched: defer late timers | mcu | **Workaround, do not reuse**: masks 'Timer too close' from the HX711 capture task; slated for removal in Phase 2 |
 
+## Fixes added by this fork (not in the factory tree)
+
+| Commit | Why |
+|---|---|
+| build: make libdev_hx711.a link with current toolchains | Shipped link line fails with Arm GNU Toolchain ≥ 14 (archive order, LTO vs. blob); no behavior change |
+| sensor_hx711: re-declare the blob's response encoders | **The published factory tree cannot rebuild working toolhead firmware**: the hx711 response encoders live only inside the blob, which the build never harvests, so the data dictionary lacks every hx711 response and klippy aborts at connect. This fork's rebuild is the first from public sources that passes a full multi-MCU connect |
+
 ## Factory modifications intentionally NOT carried
 
 | Dropped change | Replacement |

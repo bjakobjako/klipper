@@ -42,3 +42,17 @@ DECL_COMMAND(command_query_hx711_status,
 extern void hx71x_capture_task(void);
 DECL_TASK(hx71x_capture_task);
 
+// libdev_hx711.a responds with sendf()-style encoders and one shutdown
+// string. Their DECL_CTR entries sit inside the prebuilt archive, which
+// the Klipper build never harvests for compile_time_request data - so
+// the data dictionary and the runtime encoder table would lack every
+// hx711 response and the host fails at connect with
+// "Unknown command: query_hx711_data". Re-declare them here, exactly as
+// this file already re-declares the blob's DECL_COMMANDs above.
+DECL_CTR("_DECL_ENCODER query_hx711_data oid=%c data=%*s");
+DECL_CTR("_DECL_ENCODER query_hx711_diff oid=%c data=%*s");
+DECL_CTR("_DECL_ENCODER query_hx711_status_read oid=%c status=%u");
+DECL_CTR("_DECL_ENCODER query_hx711_zero_read oid=%c");
+DECL_CTR("_DECL_ENCODER status_hx711 oid=%c status=%u");
+DECL_CTR("_DECL_STATIC_STR Weight read error");
+
