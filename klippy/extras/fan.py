@@ -5,10 +5,17 @@
 # This file may be distributed under the terms of the GNU GPLv3 license.
 from . import pulse_counter, output_pin
 
+STALL_POLL_THRESHOLD = 12
+STALL_RECHECK_DELAY = 4.0
+
 class Fan:
     def __init__(self, config, default_shutdown_speed=0.):
         self.printer = config.get_printer()
+        self.fan_name = config.get_name()
         self.last_fan_value = self.last_req_value = 0.
+        self.stall_poll_count = 0
+        self.stall_first_seen = None
+        self.warning_issued = False
         # Read config
         self.max_power = config.getfloat('max_power', 1., above=0., maxval=1.)
         self.kick_start_time = config.getfloat('kick_start_time', 0.1,
@@ -73,11 +80,38 @@ class Fan:
     def _handle_request_restart(self, print_time):
         self.set_speed(0., print_time)
 
+    def _check_stall(self, eventtime, rpm):
+        # Warn (part fan) or shut down (other fans) when a fan commanded
+        # to full speed reports 0 RPM. Carried from the Sovol SV06 Plus
+        # Ace factory firmware; not upstream behavior.
+        if rpm is None or self.last_req_value < 1. or rpm > 0.:
+            self.stall_poll_count = 0
+            self.stall_first_seen = None
+            return
+        self.stall_poll_count += 1
+        if self.stall_first_seen is None:
+            self.stall_first_seen = eventtime
+        if (self.stall_poll_count <= STALL_POLL_THRESHOLD
+                or eventtime - self.stall_first_seen < STALL_RECHECK_DELAY):
+            return
+        self.stall_poll_count = 0
+        msg = ("Fan '%s' commanded to full speed but tachometer reads"
+               " 0 RPM (stalled fan, disconnected tach wire, or tach"
+               " noise at full PWM duty)" % (self.fan_name,))
+        if self.fan_name == 'fan':
+            if not self.warning_issued:
+                gcode = self.printer.lookup_object('gcode')
+                gcode.respond_raw("!! " + msg)
+                self.warning_issued = True
+        else:
+            self.printer.invoke_shutdown(msg)
     def get_status(self, eventtime):
         tachometer_status = self.tachometer.get_status(eventtime)
+        rpm = tachometer_status['rpm']
+        self._check_stall(eventtime, rpm)
         return {
             'speed': self.last_req_value,
-            'rpm': tachometer_status['rpm'],
+            'rpm': rpm,
         }
 
 class FanTachometer:
